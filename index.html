@@ -27,7 +27,8 @@ img{max-width:100%;border-radius:8px;margin-top:.5rem}#msg{color:var(--ink);font
 <div class="row"><button id="all">전체 파트</button><button id="melody">멜로디만</button></div>
 <h2>소리</h2><div class="row snd"><button id="piano" aria-pressed="true">피아노</button><button id="voice" aria-pressed="false">멜로디 음색</button></div>
 <p><label>빠르기 <b id="bv">104 (악보 표기)</b><input type="range" id="bpm" min="30" max="200" value="104"></label></p>
-<p><label>시작 마디 <input type="number" id="from" min="1" value="1"></label></p>
+<p><label>시작 마디 <input type="number" id="from" min="1" value="1"></label> <label>끝 마디 <input type="number" id="to" min="1" placeholder="끝"></label></p>
+<p><label style="display:block;min-height:44px"><input type="checkbox" id="loop" style="width:1.3rem;height:1.3rem;vertical-align:middle"> 반복 듣기</label></p>
 <div class="row"><button class="main" id="play">재생</button><button id="stop">정지</button></div>
 <details><summary>음 확인하기 (관리자용)</summary>
 <p>형식은 음이름:박자입니다. C4는 가온 도, F#4는 파♯, R은 쉼표, |는 마디선, 끝의 ~는 붙임줄입니다.</p>
@@ -66,7 +67,8 @@ function tone(midi,at,dur){
  const[m,buf]=piano.reduce((x,y)=>Math.abs(y[0]-midi)<Math.abs(x[0]-midi)?y:x),src=ctx.createBufferSource(),v=ctx.createGain();
  src.buffer=buf;src.playbackRate.value=2**((midi-m)/12);v.gain.setValueAtTime(.6,at);v.gain.setValueAtTime(.6,at+dur);v.gain.exponentialRampToValueAtTime(.001,at+dur+.25);
  src.connect(v).connect(out);src.start(at);src.stop(at+dur+.3)}
-function stop(){if(out){out.disconnect();out=null}}
+let again;
+function stop(){clearTimeout(again);if(out){out.disconnect();out=null}}
 $('stop').onclick=stop;
 $('play').onclick=async()=>{
  stop();const data={};
@@ -76,7 +78,8 @@ $('play').onclick=async()=>{
  if(out!==mine)return;
  const beat=60/$('bpm').value,total=Math.max(...P.map(([k])=>data[k].length)),first=Math.max(0,($('from').value|0)-1),held={},bad=[];
  let at=ctx.currentTime+.1;
- for(let i=first;i<total;i++){
+ const last=Math.min(total,Math.max(first+1,($('to').value|0)||total));
+ for(let i=first;i<last;i++){
   const lens=P.map(([k])=>(data[k][i]||[]).reduce((s,n)=>s+n.d,0)),len=Math.max(...lens);
   if(lens.some(l=>l&&Math.abs(l-len)>.01))bad.push(i+1);
   for(const[k]of P){let t=at;for(const n of data[k][i]||[]){
@@ -86,8 +89,9 @@ $('play').onclick=async()=>{
    t+=d}}
   at+=len*beat}
  for(const k in held)if(on[k])tone(held[k].midi,held[k].t,held[k].d);
+ if($('loop').checked)again=setTimeout(()=>{if(out===mine)$('play').click()},(at-ctx.currentTime+.8)*1000);
  $('msg').textContent=bad.length?'재생 중. 파트끼리 박자가 다른 마디: '+bad.join(', ')+' (확인해 주세요)':'재생 중입니다.';
 };
 SONGS.forEach((x,i)=>$('song').add(new Option(x.title,i)));
-$('song').onchange=()=>{stop();const x=SONGS[$('song').value];for(const[k]of P)$('t'+k).value=x[k];$('bpm').value=x.bpm;$('bv').textContent=x.bpm;$('from').value=1};
+$('song').onchange=()=>{stop();const x=SONGS[$('song').value];for(const[k]of P)$('t'+k).value=x[k];$('bpm').value=x.bpm;$('bv').textContent=x.bpm;$('from').value=1;$('to').value=''};
 </script></body></html>

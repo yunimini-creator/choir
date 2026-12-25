@@ -9,7 +9,7 @@
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 system-ui,sans-serif}
 main{max-width:34rem;margin:auto;padding:1.25rem}
 h1{font:700 1.6rem/1.3 "Gowun Batang",serif;margin:0 0 .25rem;border-bottom:5px double var(--acc);padding-bottom:.5rem}
-h2{font-size:1.05rem;margin:1.5rem 0 .5rem}p{color:var(--sub);margin:.4rem 0}
+h2{font-size:1.3rem;margin:1.5rem 0 .5rem}p{color:var(--sub);margin:.4rem 0}
 button,.file{font:inherit;min-height:48px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--ink);padding:.5rem 1rem;cursor:pointer}
 .main{background:var(--acc);color:var(--on);border-color:var(--acc);font-weight:700}
 .file{display:block;text-align:center}input[type=file]{position:absolute;opacity:0;width:1px}.file:focus-within{outline:3px solid var(--acc)}
@@ -22,6 +22,7 @@ img{max-width:100%;border-radius:8px;margin-top:.5rem}#msg{color:var(--ink);font
 </style></head><body><main>
 <h1>파트 연습 피아노</h1>
 <p><label>곡 <select id="song" style="width:100%;min-height:48px;font:inherit"></select></label></p>
+<div id="now" aria-live="off" style="position:sticky;top:env(safe-area-inset-top,0px);background:var(--card);border:2px solid var(--acc);border-radius:8px;padding:.5rem .3rem;text-align:center;font-size:1.3rem;font-weight:700;min-height:5rem">가사가 여기에 표시됩니다</div>
 <p id="msg" role="status">곡과 파트를 고르고 ‘재생’을 눌러 주세요.</p>
 <h2>들을 파트 (여러 개 선택 가능)</h2><div class="parts" id="parts"></div>
 <div class="row"><button id="all">전체 파트</button><button id="melody">멜로디만</button></div>
@@ -29,6 +30,7 @@ img{max-width:100%;border-radius:8px;margin-top:.5rem}#msg{color:var(--ink);font
 <p><label>빠르기 <b id="bv">104 (악보 표기)</b><input type="range" id="bpm" min="30" max="200" value="104"></label></p>
 <p><label>시작 마디 <input type="number" id="from" min="1" value="1"></label> <label>끝 마디 <input type="number" id="to" min="1" placeholder="끝"></label></p>
 <p><label style="display:block;min-height:44px"><input type="checkbox" id="loop" style="width:1.3rem;height:1.3rem;vertical-align:middle"> 반복 듣기</label></p>
+<details><summary>가사 입력 (마디마다 / 로 나누기)</summary><textarea id="lyr" aria-label="가사" placeholder="1마디 가사 / 2마디 가사 / 3마디 가사"></textarea></details>
 <div class="row"><button class="main" id="play">재생</button><button id="stop">정지</button></div>
 <details><summary>음 확인하기 (관리자용)</summary>
 <p>형식은 음이름:박자입니다. C4는 가온 도, F#4는 파♯, R은 쉼표, |는 마디선, 끝의 ~는 붙임줄입니다.</p>
@@ -44,10 +46,10 @@ function loadPiano(){return bank||(bank=Promise.all(Object.entries(SAMPLES).map(
 let piano=[];
 for(const[k,n]of P){
  const b=document.createElement('button');b.textContent=n;b.setAttribute('aria-pressed','true');
- b.onclick=()=>{on[k]=!on[k];b.setAttribute('aria-pressed',on[k]);stop()};$('parts').append(b);
+ b.onclick=()=>{on[k]=!on[k];b.setAttribute('aria-pressed',on[k]);stop();show(-1)};$('parts').append(b);
  const l=document.createElement('label');l.textContent=n;const t=document.createElement('textarea');t.id='t'+k;t.value=demo[k];l.append(t);$('edit').append(l);
 }
-function pick(keys){stop();P.forEach(([k],i)=>{on[k]=keys.includes(k);$('parts').children[i].setAttribute('aria-pressed',on[k])})}
+function pick(keys){stop();P.forEach(([k],i)=>{on[k]=keys.includes(k);$('parts').children[i].setAttribute('aria-pressed',on[k])});show(-1)}
 $('all').onclick=()=>pick('SATB');$('melody').onclick=()=>pick('S');
 let soft=false;for(const id of['piano','voice'])$(id).onclick=()=>{stop();soft=id==='voice';$('piano').setAttribute('aria-pressed',!soft);$('voice').setAttribute('aria-pressed',soft)};
 $('bpm').oninput=e=>$('bv').textContent=e.target.value;
@@ -67,8 +69,32 @@ function tone(midi,at,dur){
  const[m,buf]=piano.reduce((x,y)=>Math.abs(y[0]-midi)<Math.abs(x[0]-midi)?y:x),src=ctx.createBufferSource(),v=ctx.createGain();
  src.buffer=buf;src.playbackRate.value=2**((midi-m)/12);v.gain.setValueAtTime(.6,at);v.gain.setValueAtTime(.6,at+dur);v.gain.exponentialRampToValueAtTime(.001,at+dur+.25);
  src.connect(v).connect(out);src.start(at);src.stop(at+dur+.3)}
-let again;
-function stop(){clearTimeout(again);if(out){out.disconnect();out=null}}
+let again,timers=[];
+// 대원에게 보일 가사는 여기에: "곡 목록의 제목 그대로":"1마디 / 2마디 / 3마디",
+const LYRICS={
+"223장 세상 모든 수고 끝나":"세상/모든 수고 끝나 우리/장막 벗고서 모든/근심 걱정 사라진 뒤/에 주를/뵙고 성도 함께 면류/관을 쓰리라 새 예/루살렘에/서 성도/들이 함께 올 때 기뻐/노래하리라 새 예/루살렘 새 예/루살렘 호산/나를 높이 불러 왕의/왕을 맞으리 새 예/루살렘에/서",
+"78장 참 아름다워라":"참/아름다워/라 주/님의 세계/는 저/솔로몬의/옷보다 더/고운 백합/화 주/찬송하는/듯 저/맑은 새소/리 내/아버지의/지으신 그/솜씨 깊도/다/아멘",
+"253장 구원으로 인도하는":"구원으로 인도/하는/그 문은 참 좁으/며/생명으로 인도/하는/그 길은 참 험하/니/우리 몸에 매어/있는/그 더러운 죄짐/을/하나 없이 벗어/놓고/힘써서 들어갑시/다/구원으로 인도/하는/그 좁은 문 들어/가/영생으로 인도/하는/그 생명길 갑시/다",
+"277장 흑암에 사는 백성들을 보라":"흑암에 사는/백성들을 보라/수많은 심령/멸망하겠네/그 누가 갈까/주의 복음 들고/생명을 구원하는/곳으로/큰 권세/주께 있으니/큰 권세/주께 있으니/너는 가서 주의 복음/전하라 주가/너 항상 지키/리라",
+"23장 전에 죄인이었던 내가 (빠르기 임의 90)":"전에 죄인이었/던 내가/주에게 와 공로 없/이/변치 않는 그의/은혜로/죄 사함을 받았/네 새로/이 생명책에 기/록된 새이/름 내것일/세 흰옷/입은 천사 노래/하네 죄/인이 돌아/와 영광 중/에 새로이 기/록이 된 그이/름 내것일/세 죄를/용서함 받은 나/의 갈 길은/천국길일/세",
+"105장 주님의 피로 자유 얻었네 (빠르기 임의 90)":"주님의/피로 자유 얻었/네 율법에서/참 자유 얻/었네 율법의/상처 저주와/괴롬 은혜로/단번에 구속/해 단번/에 죄 사함 받/으라 단번/에 형제여 믿/으라 십자가/로 죄짐을 다/벗어 단번에/주 날 구했/네"
+};
+const title=()=>SONGS[$('song').value||0].title;
+function loadLyric(){let v='';try{v=localStorage.getItem(title())||''}catch(x){}$('lyr').value=v||LYRICS[title()]||'';show(-1)}
+const LOW={"223장 세상 모든 수고 끝나": {"11": "루살렘에서 새 예", "12": "루살렘에서 호산", "14": "왕을 맞으리", "15": "새 예 루살렘에", "16": "서 예루살렘"}, "23장 전에 죄인이었던 내가 (빠르기 임의 90)": {"7": "네 받았네 새로", "10": "름 새이름", "11": "내 걸세 흰옷", "15": "와 돌아와 영광 중", "18": "름 그이름", "19": "내 걸세 죄를"}};
+function show(i,dur){const men=!on.S&&!on.A&&(on.T||on.B),a=$('lyr').value.split('/');
+ if(men)for(const[k,v]of Object.entries(LOW[title()]||{}))a[k]=v;
+ const total=SONGS[$('song').value||0].S.split('|').length,line=Math.floor(Math.max(i,0)/4),box=$('now');
+ box.style.background='#101a3a';box.style.borderColor='#3a4a7a';box.style.color='#fff';
+ const head=document.createElement('small');head.textContent=(men?'테너·베이스 · ':'')+(Math.max(i,0)+1)+' / '+total+'마디';head.style.cssText='display:block;font-size:.8rem;color:#aab6dd;text-align:right';
+ const rows=[0].map(()=>{const n=line,row=document.createElement('div');
+  row.style.cssText='min-height:3.6rem;word-break:keep-all;text-align:center';
+  for(let k=n*4;k<Math.min(n*4+4,total);k++){const w=document.createElement('span'),t=(a[k]||'').trim()||'♪';w.textContent=t;
+   w.style.cssText='display:inline-block;margin:0 .2rem;color:transparent;background:linear-gradient(90deg,#ffd43b 50%,#fff 50%);background-size:200% 100%;-webkit-background-clip:text;background-clip:text;background-position:'+(i>=0&&k<i?'0':'100%')+' 0';
+   row.append(w);if(k===i&&dur)requestAnimationFrame(()=>{if(out)w.animate([{backgroundPosition:'100% 0'},{backgroundPosition:'0 0'}],{duration:dur*1000,fill:'forwards'})})}
+  return row});
+ box.replaceChildren(head,...rows)}
+function stop(){$('now').getAnimations({subtree:true}).forEach(x=>x.pause());timers.forEach(clearTimeout);timers=[];clearTimeout(again);if(out){out.disconnect();out=null}}
 $('stop').onclick=stop;
 $('play').onclick=async()=>{
  stop();const data={};
@@ -87,11 +113,14 @@ $('play').onclick=async()=>{
    if(h&&h.midi===n.midi)h.d+=d;else{if(h&&on[k])tone(h.midi,h.t,h.d);h={midi:n.midi,t,d}}
    if(n.midi!==null){if(n.tie)held[k]=h;else if(on[k])tone(h.midi,h.t,h.d)}
    t+=d}}
+  timers.push(setTimeout(()=>show(i,len*beat),(at-ctx.currentTime)*1000));
   at+=len*beat}
  for(const k in held)if(on[k])tone(held[k].midi,held[k].t,held[k].d);
  if($('loop').checked)again=setTimeout(()=>{if(out===mine)$('play').click()},(at-ctx.currentTime+.8)*1000);
  $('msg').textContent=bad.length?'재생 중. 파트끼리 박자가 다른 마디: '+bad.join(', ')+' (확인해 주세요)':'재생 중입니다.';
 };
 SONGS.forEach((x,i)=>$('song').add(new Option(x.title,i)));
-$('song').onchange=()=>{stop();const x=SONGS[$('song').value];for(const[k]of P)$('t'+k).value=x[k];$('bpm').value=x.bpm;$('bv').textContent=x.bpm;$('from').value=1;$('to').value=''};
+$('song').onchange=()=>{stop();const x=SONGS[$('song').value];for(const[k]of P)$('t'+k).value=x[k];$('bpm').value=x.bpm;$('bv').textContent=x.bpm;$('from').value=1;$('to').value='';loadLyric()};
+$('lyr').oninput=()=>{show(-1);try{localStorage.setItem(title(),$('lyr').value)}catch(x){}};
+loadLyric();
 </script></body></html>

@@ -23,15 +23,15 @@ img{max-width:100%;border-radius:8px;margin-top:.5rem}#msg{color:var(--ink);font
 <h1>파트 연습 피아노</h1>
 <p><label>곡 <select id="song" style="width:100%;min-height:48px;font:inherit"></select></label></p>
 <div id="now" aria-live="off" style="position:sticky;top:env(safe-area-inset-top,0px);background:var(--card);border:2px solid var(--acc);border-radius:8px;padding:.5rem .3rem;text-align:center;font-size:1.3rem;font-weight:700;min-height:5rem">가사가 여기에 표시됩니다</div>
+<div class="row"><button class="main" id="play">재생</button><button id="stop">정지</button></div>
+<p><label>시작 마디 <input type="number" id="from" min="1" value="1"></label> <label>끝 마디 <input type="number" id="to" min="1" placeholder="끝"></label></p>
+<p><label style="display:block;min-height:44px"><input type="checkbox" id="loop" style="width:1.3rem;height:1.3rem;vertical-align:middle"> 반복 듣기</label></p>
 <p id="msg" role="status">곡과 파트를 고르고 ‘재생’을 눌러 주세요.</p>
 <h2>들을 파트 (여러 개 선택 가능)</h2><div class="parts" id="parts"></div>
 <div class="row"><button id="all">전체 파트</button><button id="melody">멜로디만</button></div>
 <h2>소리</h2><div class="row snd"><button id="piano" aria-pressed="true">피아노</button><button id="voice" aria-pressed="false">멜로디 음색</button></div>
 <p><label>빠르기 <b id="bv">104 (악보 표기)</b><input type="range" id="bpm" min="30" max="200" value="104"></label></p>
-<p><label>시작 마디 <input type="number" id="from" min="1" value="1"></label> <label>끝 마디 <input type="number" id="to" min="1" placeholder="끝"></label></p>
-<p><label style="display:block;min-height:44px"><input type="checkbox" id="loop" style="width:1.3rem;height:1.3rem;vertical-align:middle"> 반복 듣기</label></p>
 <details><summary>가사 입력 (마디마다 / 로 나누기)</summary><textarea id="lyr" aria-label="가사" placeholder="1마디 가사 / 2마디 가사 / 3마디 가사"></textarea></details>
-<div class="row"><button class="main" id="play">재생</button><button id="stop">정지</button></div>
 <details><summary>음 확인하기 (관리자용)</summary>
 <p>형식은 음이름:박자입니다. C4는 가온 도, F#4는 파♯, R은 쉼표, |는 마디선, 끝의 ~는 붙임줄입니다.</p>
 <div id="edit"></div></details>
